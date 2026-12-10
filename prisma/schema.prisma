@@ -155,6 +155,20 @@ model Opinion {
   @@index([createdAt])
 }
 
+// 卒業研究のアンケート回答。無記名で受け取るため、回答者を特定する列は持たない。
+model SurveyResponse {
+  id        String   @id @default(cuid())
+  // main（本調査）| followup（Forms で回答済みの方への追加質問）
+  wave      String   @default("main")
+  // 回答した設問票の版。設問を足したり直したりしたら上げる。
+  version   String
+  // 設問ID → 回答（単一選択は文字列、複数選択は文字列の配列）
+  answers   Json
+  createdAt DateTime @default(now())
+
+  @@index([createdAt])
+}
+
 model StampCard {
   id            String                @id @default(cuid())
   nickname      String                @unique
