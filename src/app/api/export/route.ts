@@ -7,6 +7,8 @@ import {
   toJstDateString,
 } from "@/lib/utils";
 import { requireStaff } from "@/lib/staffAuth";
+import { allQuestions, SURVEY_WAVE_LABELS } from "@/lib/survey";
+import { requireSurveyViewer } from "@/lib/surveyAuth";
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -36,12 +38,15 @@ function jstDateTime(value: Date | string | null): string {
 }
 
 export async function GET(request: NextRequest) {
-  const denied = requireStaff(request);
+  const { searchParams } = new URL(request.url);
+  const type = searchParams.get("type") ?? "daily";
+
+  // アンケートの回答だけは、結果画面の合言葉でも書き出せる。それ以外は
+  // お名前を含む記録なので、スタッフ画面にログインした端末に限る。
+  const denied = type === "survey" ? requireSurveyViewer(request) : requireStaff(request);
   if (denied) return denied;
 
   try {
-    const { searchParams } = new URL(request.url);
-    const type = searchParams.get("type") ?? "daily";
     const today = toJstDateString();
     const from = searchParams.get("from") ?? today;
     const to = searchParams.get("to") ?? today;
@@ -92,6 +97,30 @@ export async function GET(request: NextRequest) {
         ]);
       }
       filename = `opinions_${from}_${to}.csv`;
+    } else if (type === "survey") {
+      // 期間は回答日（JST）で絞る。回答した時刻は書き出さない。回答者が少ない
+      // 調査では、時刻から誰の回答かを推測できてしまうため。
+      const responses = await db.surveyResponse.findMany({ orderBy: { createdAt: "asc" } });
+      const questions = allQuestions();
+
+      rows = [["回答日", "調査", "設問票の版", ...questions.map((q) => q.text)]];
+      for (const r of responses) {
+        const day = toJstDateString(new Date(r.createdAt));
+        if (day < from || day > to) continue;
+        const answers = (r.answers ?? {}) as Record<string, string | string[] | undefined>;
+        rows.push([
+          day,
+          SURVEY_WAVE_LABELS[r.wave] ?? r.wave,
+          r.version,
+          // 複数選択は Forms の書き出しと同じく ; 区切りにする
+          ...questions.map((q) => {
+            const value = answers[q.id];
+            if (value === undefined) return "";
+            return Array.isArray(value) ? value.map((v) => `${v};`).join("") : value;
+          }),
+        ]);
+      }
+      filename = `survey_${from}_${to}.csv`;
     } else if (type === "walkin") {
       const sales = await db.walkInSale.findMany({
         where: { date: { gte: from, lte: to } },

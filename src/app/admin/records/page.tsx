@@ -446,6 +446,7 @@ export default function RecordsPage() {
                 { type: "metrics", label: "指標（商品×販売日）" },
                 { type: "orders", label: "予約明細" },
                 { type: "walkin", label: "飛び込み販売明細" },
+                { type: "survey", label: "アンケート回答" },
               ].map((item) => (
                 <a
                   key={item.type}
@@ -456,6 +457,12 @@ export default function RecordsPage() {
                   {item.label}
                 </a>
               ))}
+              <a
+                href="/survey/results"
+                className="flex items-center gap-1.5 rounded-xl border border-[#8B1A2C] px-4 py-2 text-xs font-bold text-[#8B1A2C] hover:bg-[#8B1A2C]/5 transition-colors"
+              >
+                アンケート結果を見る
+              </a>
             </div>
           </div>
         </section>
