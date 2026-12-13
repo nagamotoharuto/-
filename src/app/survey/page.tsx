@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import SurveyForm from "@/components/features/SurveyForm";
+import StaffBackLink from "@/components/features/StaffBackLink";
 
 export const metadata: Metadata = {
   title: "アンケート | University Bakery",
@@ -11,6 +12,7 @@ export const metadata: Metadata = {
 export default function SurveyPage() {
   return (
     <main className="mx-auto w-full max-w-xl px-4 py-6">
+      <StaffBackLink />
       <header className="mb-5">
         <p className="text-xs font-bold text-[#8B1A2C]">University Bakery</p>
         <h1 className="mt-1 text-xl font-black leading-snug text-[#1a1a1a]">
