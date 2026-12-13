@@ -1,7 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Download, Lock, RefreshCw } from "lucide-react";
+import Link from "next/link";
+import { ChefHat, Download, Home, Lock, RefreshCw } from "lucide-react";
 
 type Question = {
   id: string;
@@ -31,6 +32,8 @@ export default function SurveyResults() {
   const [password, setPassword] = useState("");
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
+  // スタッフ画面から来た端末にだけ、戻るボタンを出す
+  const [fromStaff, setFromStaff] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -54,6 +57,7 @@ export default function SurveyResults() {
     // 開いたときに一度だけ読み込む。結果は応答が届いてから反映される。
     // eslint-disable-next-line react-hooks/set-state-in-effect
     void load();
+    setFromStaff(sessionStorage.getItem("staff_auth") !== null);
   }, [load]);
 
   async function login(e: React.FormEvent) {
@@ -119,6 +123,13 @@ export default function SurveyResults() {
         >
           {busy ? "確認中..." : "結果を見る"}
         </button>
+        <Link
+          href="/"
+          className="mt-3 flex items-center justify-center gap-1.5 text-xs font-bold text-[#6b5e52] underline underline-offset-4"
+        >
+          <Home size={13} />
+          ホームに戻る
+        </Link>
       </form>
     );
   }
@@ -129,6 +140,22 @@ export default function SurveyResults() {
   return (
     <div className="flex flex-col gap-5">
       <div className="flex flex-wrap items-center gap-2">
+        <Link
+          href="/"
+          className="flex items-center gap-1.5 rounded-xl border border-[#e8e0d8] bg-white px-3 py-2 text-xs font-bold text-[#6b5e52] hover:border-[#8B1A2C] transition-colors"
+        >
+          <Home size={13} />
+          ホームに戻る
+        </Link>
+        {fromStaff && (
+          <Link
+            href="/admin/records"
+            className="flex items-center gap-1.5 rounded-xl border border-[#8B1A2C] bg-white px-3 py-2 text-xs font-bold text-[#8B1A2C] hover:bg-[#8B1A2C]/5 transition-colors"
+          >
+            <ChefHat size={13} />
+            スタッフ画面に戻る
+          </Link>
+        )}
         <span className="flex-1" />
         <button
           onClick={() => void load()}
