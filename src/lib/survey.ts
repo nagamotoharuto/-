@@ -10,12 +10,36 @@
  * 2026-12-14：販売所をほとんど利用しない人にも予約システムの利用経験を尋ね、
  * 使った人には「予約システムを使った方へ」の部を出すようにした。それより前の
  * 回答では、この人たちは利用者として数えられていない。
+ *
+ * 2026-12-14.2：販売所をほとんど利用しない人でも、一度でも買ったことがあれば
+ * 「販売所での経験」の部に、予約システムを使っていなければ「使っていない方へ」の
+ * 部にも進むようにした。それより前の回答では、この人たちはどちらにも答えていない。
  */
 
-export const SURVEY_VERSION = "2026-12-14";
+export const SURVEY_VERSION = "2026-12-14.2";
 
 export const SURVEY_WAVES = ["main", "followup"] as const;
 export type SurveyWave = (typeof SURVEY_WAVES)[number];
+
+/**
+ * 画面に出すフォームの種類。addon は、設問票を直す前に「ほとんど買わない」と
+ * 答えて一部の部に進めなかった人に、足りない部だけをあとから答えてもらうもの。
+ * 新しい回答としては保存せず、本人の前回の回答に書き足す（/api/survey/addon）。
+ */
+export type SurveyFormKind = SurveyWave | "addon";
+
+/**
+ * 書き足しのフォームで、どの部を出すかを決めるのに要る前回の回答。
+ * これ以外の回答は画面に渡さない。
+ */
+export type AddonPrior = {
+  /** 予約システムを知っていたか（n5） */
+  knew?: string;
+  /** 予約して受け取ったことがあるか（n6）。尋ねる前の版の回答には無い */
+  used?: string;
+  /** 利用者向けの部にすでに答えているか */
+  hasUser: boolean;
+};
 
 export const SURVEY_TEXT_MAX_LENGTH = 1000;
 
@@ -50,6 +74,9 @@ const USED = "予約して受け取ったことがある";
 const FOLLOWUP_USED = "ある";
 const KNEW = "知っていた";
 const RARE_USED_YES = "ある";
+const RARE_BOUGHT_YES = "ある";
+/** 「ほとんど買わない」人が経験の部まで進めるようになった版。これより前の回答が書き足しの対象 */
+const RARE_FULL_SINCE = "2026-12-14.2";
 
 const CONSENT_BODY =
   "この調査は、三条市立大学 工学部 技術・経営工学科 4年 長本 陽豊が、卒業研究「学内販売所における取り置き型事前予約システムの開発と評価」（指導教員：加藤 健資 客員准教授、主任：國村 太亮　教授）のために行うものです。目的は、学内販売所（University Bakery）の事前予約システムが、学生の昼食の入手にどのように役立っているかを明らかにすることです。";
@@ -293,6 +320,39 @@ const RARE_USED: SurveySection = {
   ],
 };
 
+/**
+ * ほとんど利用しない人のうち、一度でも買ったことがある人を拾う。
+ * 買ったことがあれば、品切れの経験などには答えられるため。
+ * 予約して受け取ったことがある人は買ったことがあるので、この設問は出さない。
+ */
+const RARE_BOUGHT: SurveySection = {
+  id: "rare_bought",
+  title: "販売所の利用について",
+  questions: [
+    {
+      id: "n7_rare_bought",
+      text: "これまでに、販売所で商品を買ったことがありますか",
+      type: "single",
+      options: [RARE_BOUGHT_YES, "ない"],
+      added: true,
+    },
+  ],
+};
+
+/**
+ * 第5部から来た人に見せる第2部。予約システムの利用経験（q9）は第5部のあとで
+ * すでに尋ねているので外す。題の「第2部」も外す。
+ */
+const EXPERIENCE_AFTER_RARE: SurveySection = {
+  ...EXPERIENCE,
+  id: "experience_rare",
+  title: "これまでの大学生活での販売所での経験",
+  questions: EXPERIENCE.questions.filter((q) => q.id !== "q9_used"),
+};
+
+/** 第5部から来た人に見せる第4部。設問は同じで、題の「第4部」だけ外す。 */
+const NON_USER_AFTER_RARE: SurveySection = { ...NON_USER, title: "予約システムを使っていない方へ" };
+
 /** 第5部から来た人に見せる第3部。設問は同じで、題の「第3部」だけ外す（第5部のあとに出るため）。 */
 const USER_AFTER_RARE: SurveySection = { ...USER, title: "予約システムを使った方へ" };
 
@@ -343,6 +403,7 @@ const ALL_SECTIONS: Record<SurveyWave, SurveySection[]> = {
     NON_USER,
     RARE_BUYER,
     RARE_USED,
+    RARE_BOUGHT,
     CLOSING,
   ],
   followup: [
@@ -354,6 +415,47 @@ const ALL_SECTIONS: Record<SurveyWave, SurveySection[]> = {
     FOLLOWUP_NON_USER,
   ],
 };
+
+const ADDON_CONSENT = consent(
+  `以前「昼食の購入と予約システムに関するアンケート」に回答してくださった方への、追加の質問です（1〜3分）。前回はお尋ねしていなかった、販売所での経験などについて伺います。今回の回答は、前回のご自身の回答の続きとして記録します。${CONSENT_BODY}${CONSENT_TAIL}`
+);
+
+/**
+ * 書き足しのフォームで見せる部と、最後の部まで決まったかどうか。
+ *
+ * 「ほとんど買わない」人のいまの流れ（visibleSections）のうち、前回すでに
+ * 答えた部を除いたもの。自由記述の部は前回出しているので出さない。
+ */
+export function addonState(
+  prior: AddonPrior,
+  answers: SurveyAnswers
+): { sections: SurveySection[]; decided: boolean } {
+  const sections: SurveySection[] = [ADDON_CONSENT];
+  if (answers.q1_consent !== CONSENT_YES) return { sections, decided: false };
+
+  let used: boolean;
+  if (prior.hasUser || prior.used === RARE_USED_YES) used = true;
+  else if (prior.used !== undefined || prior.knew !== KNEW) used = false;
+  else {
+    // 知っていたと答えたが、使ったかどうかは尋ねていなかった回答
+    sections.push(RARE_USED);
+    const rareUsed = answers.n6_rare_used;
+    if (typeof rareUsed !== "string") return { sections, decided: false };
+    used = rareUsed === RARE_USED_YES;
+  }
+
+  if (!used) {
+    sections.push(RARE_BOUGHT);
+    const bought = answers.n7_rare_bought;
+    if (typeof bought !== "string") return { sections, decided: false };
+    if (bought !== RARE_BOUGHT_YES) return { sections, decided: true };
+  }
+
+  sections.push(EXPERIENCE_AFTER_RARE);
+  if (!used) sections.push(NON_USER_AFTER_RARE);
+  else if (!prior.hasUser) sections.push(USER_AFTER_RARE);
+  return { sections, decided: true };
+}
 
 /**
  * いまの回答内容で、回答者に見せる部を順に返す。
@@ -377,12 +479,19 @@ export function visibleSections(wave: SurveyWave, answers: SurveyAnswers): Surve
     const rare = [consentSection, ABOUT, RARE_BUYER];
     const knew = answers.n5_knew_system;
     if (typeof knew !== "string") return rare;
-    if (knew !== KNEW) return [...rare, CLOSING];
-    const rareUsed = answers.n6_rare_used;
-    if (typeof rareUsed !== "string") return [...rare, RARE_USED];
-    return rareUsed === RARE_USED_YES
-      ? [...rare, RARE_USED, USER_AFTER_RARE, CLOSING]
-      : [...rare, RARE_USED, CLOSING];
+    if (knew === KNEW) {
+      rare.push(RARE_USED);
+      const rareUsed = answers.n6_rare_used;
+      if (typeof rareUsed !== "string") return rare;
+      // 予約して受け取った人は買ったことがあるので、そのまま経験の部へ進む
+      if (rareUsed === RARE_USED_YES) return [...rare, EXPERIENCE_AFTER_RARE, USER_AFTER_RARE, CLOSING];
+    }
+    rare.push(RARE_BOUGHT);
+    const bought = answers.n7_rare_bought;
+    if (typeof bought !== "string") return rare;
+    return bought === RARE_BOUGHT_YES
+      ? [...rare, EXPERIENCE_AFTER_RARE, NON_USER_AFTER_RARE, CLOSING]
+      : [...rare, CLOSING];
   }
 
   const used = answers.q9_used;
@@ -452,6 +561,73 @@ export function cleanAnswers(
   const complete = wave === "main" ? last === "closing" : last.startsWith("followup_") && last !== "followup_about";
   if (!complete) return { ok: false, error: "回答が途中までしか届いていません" };
 
+  return { ok: true, answers };
+}
+
+/** 書き足しのフォームに渡す、前回の回答のうち分岐に要る分。 */
+export function addonPrior(answers: SurveyAnswers): AddonPrior {
+  return {
+    knew: typeof answers.n5_knew_system === "string" ? answers.n5_knew_system : undefined,
+    used: typeof answers.n6_rare_used === "string" ? answers.n6_rare_used : undefined,
+    hasUser: answers.q10_reservations !== undefined,
+  };
+}
+
+/**
+ * あとから続きを書き足せる回答かどうか。
+ * 経験の部まで進めるようになる前の版の本調査で「ほとんど買わない」と答え、
+ * 経験の部にも「買ったことがあるか」にもまだ答えていないもの。
+ */
+export function canTakeAddon(wave: string, version: string, answers: SurveyAnswers): boolean {
+  return (
+    wave === "main" &&
+    version < RARE_FULL_SINCE &&
+    answers.q3_frequency === RARELY &&
+    answers.q4_stockout_ever === undefined &&
+    answers.n7_rare_bought === undefined
+  );
+}
+
+/**
+ * 書き足す分の回答を確かめ、前回の回答に重ねる形に整える。
+ * 見せた部の設問だけを返す（同意の回答は前回のものを残す）。
+ */
+export function cleanAddonAnswers(
+  prior: AddonPrior,
+  raw: unknown
+): { ok: true; answers: SurveyAnswers } | { ok: false; error: string } {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+    return { ok: false, error: "回答の形式が正しくありません" };
+  }
+  const picked: SurveyAnswers = {};
+  for (const [key, value] of Object.entries(raw as Record<string, unknown>)) {
+    if (typeof value === "string") picked[key] = value;
+    else if (Array.isArray(value) && value.every((v) => typeof v === "string")) picked[key] = value as string[];
+  }
+  if (picked.q1_consent !== CONSENT_YES) {
+    return { ok: false, error: "同意いただいた場合のみ回答を受け付けます" };
+  }
+
+  const { sections, decided } = addonState(prior, picked);
+  const answers: SurveyAnswers = {};
+  for (const section of sections.slice(1)) {
+    for (const question of section.questions) {
+      const value = picked[question.id];
+      if (question.type === "text") {
+        const text = typeof value === "string" ? value.trim() : "";
+        if (text.length > SURVEY_TEXT_MAX_LENGTH) {
+          return { ok: false, error: `自由記述は${SURVEY_TEXT_MAX_LENGTH}文字以内でお願いします` };
+        }
+        if (text) answers[question.id] = text;
+        continue;
+      }
+      if (!isAnswered(question, value)) {
+        return { ok: false, error: `未回答の質問があります：${question.text}` };
+      }
+      answers[question.id] = value as string | string[];
+    }
+  }
+  if (!decided) return { ok: false, error: "回答が途中までしか届いていません" };
   return { ok: true, answers };
 }
 
