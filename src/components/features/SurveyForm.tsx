@@ -8,11 +8,9 @@ import {
   isAnswered,
   SURVEY_TEXT_MAX_LENGTH,
   visibleSections,
-  addonState,
-  type AddonPrior,
   type SurveyAnswers,
   type SurveyQuestion,
-  type SurveyFormKind,
+  type SurveyWave,
 } from "@/lib/survey";
 
 /**
@@ -21,17 +19,8 @@ import {
  * 1画面に1つの部だけを出し、答えに応じて次の部を切り替える。名前もメールも
  * 尋ねず、送らない。同意しなかった場合は何も送らずに終わる。
  */
-export default function SurveyForm({
-  wave,
-  responseId,
-  prior,
-}: {
-  wave: SurveyFormKind;
-  responseId?: string;
-  prior?: AddonPrior;
-}) {
-  // responseId と prior があるのは、前回の回答に書き足すフォーム（addon）のときだけ
-  const doneKey = responseId ? `survey-done-${wave}-${responseId}` : `survey-done-${wave}`;
+export default function SurveyForm({ wave }: { wave: SurveyWave }) {
+  const doneKey = `survey-done-${wave}`;
   const [answers, setAnswers] = useState<SurveyAnswers>({});
   const [step, setStep] = useState(0);
   const [showMissing, setShowMissing] = useState(false);
@@ -55,24 +44,15 @@ export default function SurveyForm({
   );
   const finished = result || (alreadyDone && !reopened ? "already" : "");
 
-  const addon = useMemo(
-    () => (wave === "addon" ? addonState(prior ?? { hasUser: false }, answers) : null),
-    [wave, prior, answers]
-  );
-  const sections = useMemo(
-    () => (wave === "addon" ? (addon?.sections ?? []) : visibleSections(wave, answers)),
-    [wave, addon, answers]
-  );
+  const sections = useMemo(() => visibleSections(wave, answers), [wave, answers]);
   const section = sections[Math.min(step, sections.length - 1)];
   const declined = answers.q1_consent === CONSENT_NO;
 
   // 最後の部かどうか。分岐を決める設問に答えるまでは次の部が見えないので、
   // その部の設問がすべて埋まってから判断する。
   const sectionComplete = section.questions.every((q) => isAnswered(q, answers[q.id]));
-  const isLast = addon
-    ? // 書き足しのフォームは自由記述の部で終わらないので、流れが決まったかどうかで見る
-      sectionComplete && step >= sections.length - 1 && section.id !== "consent" && addon.decided
-    : sectionComplete && step >= sections.length - 1 && section.id !== "consent" && !endsWithBranch(section.id);
+  const isLast =
+    sectionComplete && step >= sections.length - 1 && section.id !== "consent" && !endsWithBranch(section.id);
 
   function setAnswer(question: SurveyQuestion, value: string | string[]) {
     setAnswers((prev) => ({ ...prev, [question.id]: value }));
@@ -132,10 +112,10 @@ export default function SurveyForm({
           if (value !== undefined) visible[q.id] = value;
         }
       }
-      const res = await fetch(responseId ? "/api/survey/addon" : "/api/survey", {
+      const res = await fetch("/api/survey", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(responseId ? { id: responseId, answers: visible } : { wave, answers: visible }),
+        body: JSON.stringify({ wave, answers: visible }),
       });
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
@@ -174,7 +154,7 @@ export default function SurveyForm({
             ? "回答は送信されていません。ご覧いただきありがとうございました。"
             : "ご協力ありがとうございました。このページは閉じて構いません。"}
         </p>
-        {finished === "already" && !responseId && (
+        {finished === "already" && (
           <button
             onClick={() => {
               try {
