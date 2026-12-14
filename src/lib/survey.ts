@@ -6,9 +6,13 @@
  * 同じにしてある。前半（Forms）の回答と合算するためなので、直すときは
  * SURVEY_VERSION を上げ、既存の設問の文言・選択肢・並び順は変えないこと。
  * 新しく足した設問には added: true を付けている。
+ *
+ * 2026-12-14：販売所をほとんど利用しない人にも予約システムの利用経験を尋ね、
+ * 使った人には「予約システムを使った方へ」の部を出すようにした。それより前の
+ * 回答では、この人たちは利用者として数えられていない。
  */
 
-export const SURVEY_VERSION = "2026-12-09";
+export const SURVEY_VERSION = "2026-12-14";
 
 export const SURVEY_WAVES = ["main", "followup"] as const;
 export type SurveyWave = (typeof SURVEY_WAVES)[number];
@@ -44,6 +48,8 @@ export const CONSENT_NO = "いいえ（回答を終了します）";
 const RARELY = "ほとんど買わない";
 const USED = "予約して受け取ったことがある";
 const FOLLOWUP_USED = "ある";
+const KNEW = "知っていた";
+const RARE_USED_YES = "ある";
 
 const CONSENT_BODY =
   "この調査は、三条市立大学 工学部 技術・経営工学科 4年 長本 陽豊が、卒業研究「学内販売所における取り置き型事前予約システムの開発と評価」（指導教員：加藤 健資 客員准教授、主任：國村 太亮　教授）のために行うものです。目的は、学内販売所（University Bakery）の事前予約システムが、学生の昼食の入手にどのように役立っているかを明らかにすることです。";
@@ -263,11 +269,32 @@ const RARE_BUYER: SurveySection = {
       id: "n5_knew_system",
       text: "販売所の予約システムを知っていましたか",
       type: "single",
-      options: ["知っていた", "知らなかった"],
+      options: [KNEW, "知らなかった"],
       added: true,
     },
   ],
 };
+
+/**
+ * 販売所はほとんど利用しないが、予約システムは使ったという人を拾う。
+ * これが無いと、その人たちは第3部（便利さ・SUS など）に進めない。
+ */
+const RARE_USED: SurveySection = {
+  id: "rare_used",
+  title: "予約システムの利用について",
+  questions: [
+    {
+      id: "n6_rare_used",
+      text: "販売所専用の予約システムで、予約して受け取ったことがありますか",
+      type: "single",
+      options: [RARE_USED_YES, "ない"],
+      added: true,
+    },
+  ],
+};
+
+/** 第5部から来た人に見せる第3部。設問は同じで、題の「第3部」だけ外す（第5部のあとに出るため）。 */
+const USER_AFTER_RARE: SurveySection = { ...USER, title: "予約システムを使った方へ" };
 
 const CLOSING: SurveySection = {
   id: "closing",
@@ -315,6 +342,7 @@ const ALL_SECTIONS: Record<SurveyWave, SurveySection[]> = {
     USER,
     NON_USER,
     RARE_BUYER,
+    RARE_USED,
     CLOSING,
   ],
   followup: [
@@ -345,7 +373,17 @@ export function visibleSections(wave: SurveyWave, answers: SurveyAnswers): Surve
 
   const frequency = answers.q3_frequency;
   if (typeof frequency !== "string") return [consentSection, ABOUT];
-  if (frequency === RARELY) return [consentSection, ABOUT, RARE_BUYER, CLOSING];
+  if (frequency === RARELY) {
+    const rare = [consentSection, ABOUT, RARE_BUYER];
+    const knew = answers.n5_knew_system;
+    if (typeof knew !== "string") return rare;
+    if (knew !== KNEW) return [...rare, CLOSING];
+    const rareUsed = answers.n6_rare_used;
+    if (typeof rareUsed !== "string") return [...rare, RARE_USED];
+    return rareUsed === RARE_USED_YES
+      ? [...rare, RARE_USED, USER_AFTER_RARE, CLOSING]
+      : [...rare, RARE_USED, CLOSING];
+  }
 
   const used = answers.q9_used;
   if (typeof used !== "string") return [consentSection, ABOUT, EXPERIENCE];
