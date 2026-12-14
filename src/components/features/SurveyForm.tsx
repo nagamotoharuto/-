@@ -10,7 +10,7 @@ import {
   visibleSections,
   type SurveyAnswers,
   type SurveyQuestion,
-  type SurveyFormKind,
+  type SurveyWave,
 } from "@/lib/survey";
 
 /**
@@ -19,9 +19,8 @@ import {
  * 1画面に1つの部だけを出し、答えに応じて次の部を切り替える。名前もメールも
  * 尋ねず、送らない。同意しなかった場合は何も送らずに終わる。
  */
-export default function SurveyForm({ wave, responseId }: { wave: SurveyFormKind; responseId?: string }) {
-  // responseId があるのは、前回の回答に書き足すフォーム（addon）のときだけ
-  const doneKey = responseId ? `survey-done-${wave}-${responseId}` : `survey-done-${wave}`;
+export default function SurveyForm({ wave }: { wave: SurveyWave }) {
+  const doneKey = `survey-done-${wave}`;
   const [answers, setAnswers] = useState<SurveyAnswers>({});
   const [step, setStep] = useState(0);
   const [showMissing, setShowMissing] = useState(false);
@@ -113,10 +112,10 @@ export default function SurveyForm({ wave, responseId }: { wave: SurveyFormKind;
           if (value !== undefined) visible[q.id] = value;
         }
       }
-      const res = await fetch(responseId ? "/api/survey/addon" : "/api/survey", {
+      const res = await fetch("/api/survey", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(responseId ? { id: responseId, answers: visible } : { wave, answers: visible }),
+        body: JSON.stringify({ wave, answers: visible }),
       });
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
@@ -155,7 +154,7 @@ export default function SurveyForm({ wave, responseId }: { wave: SurveyFormKind;
             ? "回答は送信されていません。ご覧いただきありがとうございました。"
             : "ご協力ありがとうございました。このページは閉じて構いません。"}
         </p>
-        {finished === "already" && !responseId && (
+        {finished === "already" && (
           <button
             onClick={() => {
               try {

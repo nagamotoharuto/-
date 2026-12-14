@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { requireSurveyViewer } from "@/lib/surveyAuth";
-import { allSections, canTakeAddon, susScore, type SurveyAnswers } from "@/lib/survey";
+import { allSections, susScore, type SurveyAnswers } from "@/lib/survey";
 import { toJstDateString } from "@/lib/utils";
 
 /**
@@ -50,13 +50,6 @@ export async function GET(request: NextRequest) {
         }),
       }));
 
-    // 利用者向けの部をあとから書き足せる回答。何番目の回答か（回答順）と、
-    // 書き足し用のページを開くための ID だけを返す。回答の中身は返さない。
-    const addon = responses
-      .map((r, i) => ({ no: i + 1, id: r.id, eligible: canTakeAddon(r.wave, r.version, (r.answers ?? {}) as SurveyAnswers) }))
-      .filter((r) => r.eligible)
-      .map(({ no, id }) => ({ no, id }));
-
     const sus = all.map(susScore).filter((s): s is number => s !== null);
 
     return NextResponse.json({
@@ -72,7 +65,6 @@ export async function GET(request: NextRequest) {
           }
         : null,
       sections,
-      addon,
     });
   } catch (error) {
     console.error("GET /api/survey/results error:", error);
