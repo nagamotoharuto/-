@@ -8,7 +8,6 @@ type Question = {
   id: string;
   text: string;
   type: "single" | "multi" | "text";
-  added: boolean;
   n: number;
   counts?: { option: string; count: number }[];
   texts?: string[];
@@ -205,11 +204,6 @@ export default function SurveyResults() {
               <div key={q.id}>
                 <p className="text-sm font-bold leading-relaxed text-[#1a1a1a]">
                   {q.text}
-                  {q.added && (
-                    <span className="ml-2 rounded-md bg-[#F0AA5A]/25 px-1.5 py-0.5 text-[10px] font-bold text-[#8B1A2C]">
-                      追加した質問
-                    </span>
-                  )}
                 </p>
                 <p className="mt-1 text-[11px] text-[#6b5e52] tabular-nums">
                   回答 {q.n}名{q.type === "multi" && "（複数選択。割合は回答した人数に対するもの）"}
