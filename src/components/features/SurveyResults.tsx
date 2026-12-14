@@ -16,7 +16,6 @@ type Question = {
 type Results = {
   total: number;
   followupCount: number;
-  byDay: { day: string; count: number }[];
   sus: { n: number; mean: number; min: number; max: number } | null;
   sections: { id: string; title: string; questions: Question[] }[];
 };
@@ -172,7 +171,7 @@ export default function SurveyResults() {
         </a>
       </div>
 
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+      <div className="grid grid-cols-2 gap-3">
         <Tile
           label="回答数"
           value={`${current.total}件`}
@@ -182,11 +181,6 @@ export default function SurveyResults() {
           label="SUS 平均（利用者）"
           value={current.sus ? current.sus.mean.toFixed(1) : "—"}
           note={current.sus ? `${current.sus.n}名・最低 ${current.sus.min}・最高 ${current.sus.max}` : "まだ回答がありません"}
-        />
-        <Tile
-          label="回答のあった日"
-          value={`${current.byDay.length}日`}
-          note={current.byDay.map((d) => `${d.day.slice(5)}：${d.count}`).join("　")}
         />
       </div>
 

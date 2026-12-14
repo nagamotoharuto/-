@@ -2,7 +2,6 @@ import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { requireSurveyViewer } from "@/lib/surveyAuth";
 import { allSections, susScore, type SurveyAnswers } from "@/lib/survey";
-import { toJstDateString } from "@/lib/utils";
 
 /**
  * アンケートの集計。設問ごとに、選択肢別の人数と自由記述の一覧を返す。
@@ -19,12 +18,6 @@ export async function GET(request: NextRequest) {
     // 追加質問に答えるのは本調査（この画面）に答えていない人なので、同じ設問に
     // 足し合わせても同じ人を二重に数えることにはならない。
     const all = responses.map((r) => (r.answers ?? {}) as SurveyAnswers);
-
-    const byDay = new Map<string, number>();
-    for (const r of responses) {
-      const day = toJstDateString(new Date(r.createdAt));
-      byDay.set(day, (byDay.get(day) ?? 0) + 1);
-    }
 
     const sections = allSections("main")
       .filter((s) => s.id !== "consent")
@@ -55,7 +48,6 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({
       total: responses.length,
       followupCount: responses.filter((r) => r.wave === "followup").length,
-      byDay: [...byDay.entries()].map(([day, count]) => ({ day, count })),
       sus: sus.length
         ? {
             n: sus.length,
