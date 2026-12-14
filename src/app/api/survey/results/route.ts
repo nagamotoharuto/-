@@ -34,13 +34,12 @@ export async function GET(request: NextRequest) {
         questions: section.questions.map((q) => {
           const values = all.map((a) => a[q.id]).filter((v) => v !== undefined);
           if (q.type === "text") {
-            return { id: q.id, text: q.text, type: q.type, added: !!q.added, n: values.length, texts: values as string[] };
+            return { id: q.id, text: q.text, type: q.type, n: values.length, texts: values as string[] };
           }
           return {
             id: q.id,
             text: q.text,
             type: q.type,
-            added: !!q.added,
             // この設問に答えた人数。複数選択の割合もこれを分母にする。
             n: values.length,
             counts: (q.options ?? []).map((option) => ({
