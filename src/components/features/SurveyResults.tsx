@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { ChefHat, Download, Home, Lock, RefreshCw } from "lucide-react";
+import { ChefHat, Copy, Download, Home, Lock, RefreshCw } from "lucide-react";
 
 type Question = {
   id: string;
@@ -19,6 +19,7 @@ type Results = {
   byDay: { day: string; count: number }[];
   sus: { n: number; mean: number; min: number; max: number } | null;
   sections: { id: string; title: string; questions: Question[] }[];
+  addon: { no: number; id: string }[];
 };
 
 /**
@@ -33,6 +34,7 @@ export default function SurveyResults() {
   const [busy, setBusy] = useState(false);
   // スタッフ画面から来た端末にだけ、戻るボタンを出す
   const [fromStaff, setFromStaff] = useState(false);
+  const [copiedNo, setCopiedNo] = useState<number | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -136,6 +138,15 @@ export default function SurveyResults() {
   if (!results) return null;
   const current = results;
 
+  async function copyAddonLink(no: number, id: string) {
+    try {
+      await navigator.clipboard.writeText(`${window.location.origin}/survey/addon/${id}`);
+      setCopiedNo(no);
+    } catch {
+      setCopiedNo(null);
+    }
+  }
+
   return (
     <div className="flex flex-col gap-5">
       <div className="flex flex-wrap items-center gap-2">
@@ -189,6 +200,38 @@ export default function SurveyResults() {
           note={current.byDay.map((d) => `${d.day.slice(5)}：${d.count}`).join("　")}
         />
       </div>
+
+      {current.addon.length > 0 && (
+        <section className="bg-white rounded-2xl border border-[#e8e0d8] shadow-sm p-5">
+          <h2 className="font-bold text-[#1a1a1a]">利用者向けの質問を書き足すリンク</h2>
+          <p className="mt-2 text-xs leading-relaxed text-[#6b5e52]">
+            販売所を「ほとんど買わない」と答え、予約システムを使った方への質問にまだ答えていない回答です。
+            予約システムを使った本人にリンクを渡すと、その回答に続きを書き足せます。番号は回答した順番です。
+            リンクは回答ごとに別なので、渡す相手を間違えないようにしてください。
+          </p>
+          <ul className="mt-3 flex flex-col gap-1.5">
+            {current.addon.map((a) => (
+              <li key={a.id} className="flex items-center gap-3 rounded-lg bg-[#f5f0eb] px-2.5 py-1.5">
+                <span className="w-16 text-xs font-bold text-[#1a1a1a] tabular-nums">{a.no}番目</span>
+                <Link
+                  href={`/survey/addon/${a.id}`}
+                  className="text-xs font-bold text-[#8B1A2C] underline underline-offset-4"
+                >
+                  フォームを開く
+                </Link>
+                <span className="flex-1" />
+                <button
+                  onClick={() => void copyAddonLink(a.no, a.id)}
+                  className="flex items-center gap-1.5 rounded-lg border border-[#e8e0d8] bg-white px-2.5 py-1 text-[11px] font-bold text-[#6b5e52] hover:border-[#8B1A2C] transition-colors"
+                >
+                  <Copy size={12} />
+                  {copiedNo === a.no ? "コピーしました" : "リンクをコピー"}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       {current.total === 0 && (
         <p className="rounded-2xl border border-[#e8e0d8] bg-white p-5 text-sm text-[#6b5e52]">

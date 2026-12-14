@@ -17,6 +17,13 @@ export const SURVEY_VERSION = "2026-12-14";
 export const SURVEY_WAVES = ["main", "followup"] as const;
 export type SurveyWave = (typeof SURVEY_WAVES)[number];
 
+/**
+ * 画面に出すフォームの種類。addon は、12/14 より前に「ほとんど買わない」と答えて
+ * 利用者向けの部に進めなかった人に、その部だけをあとから答えてもらうためのもの。
+ * 新しい回答としては保存せず、本人の前回の回答に書き足す（/api/survey/addon）。
+ */
+export type SurveyFormKind = SurveyWave | "addon";
+
 export const SURVEY_TEXT_MAX_LENGTH = 1000;
 
 export type SurveyAnswers = Record<string, string | string[]>;
@@ -50,6 +57,8 @@ const USED = "予約して受け取ったことがある";
 const FOLLOWUP_USED = "ある";
 const KNEW = "知っていた";
 const RARE_USED_YES = "ある";
+/** 「ほとんど買わない」人にも利用経験を尋ねるようになった版 */
+const RARE_USED_SINCE = "2026-12-14";
 
 const CONSENT_BODY =
   "この調査は、三条市立大学 工学部 技術・経営工学科 4年 長本 陽豊が、卒業研究「学内販売所における取り置き型事前予約システムの開発と評価」（指導教員：加藤 健資 客員准教授、主任：國村 太亮　教授）のために行うものです。目的は、学内販売所（University Bakery）の事前予約システムが、学生の昼食の入手にどのように役立っているかを明らかにすることです。";
@@ -355,13 +364,24 @@ const ALL_SECTIONS: Record<SurveyWave, SurveySection[]> = {
   ],
 };
 
+const ADDON_SECTIONS: SurveySection[] = [
+  consent(
+    `以前「昼食の購入と予約システムに関するアンケート」に回答してくださった方のうち、予約システムを使ったことがある方への追加の質問です（2〜3分）。今回の回答は、前回のご自身の回答の続きとして記録します。${CONSENT_BODY}${CONSENT_TAIL}`
+  ),
+  USER_AFTER_RARE,
+];
+
 /**
  * いまの回答内容で、回答者に見せる部を順に返す。
  *
  * 分岐を決める設問にまだ答えていないあいだは、その先の部を返さない。
  * 同意しなかった場合は同意の部だけで終わる（回答は保存しない）。
  */
-export function visibleSections(wave: SurveyWave, answers: SurveyAnswers): SurveySection[] {
+export function visibleSections(wave: SurveyFormKind, answers: SurveyAnswers): SurveySection[] {
+  if (wave === "addon") {
+    return answers.q1_consent === CONSENT_YES ? ADDON_SECTIONS : [ADDON_SECTIONS[0]];
+  }
+
   const consentSection = ALL_SECTIONS[wave][0];
   if (answers.q1_consent !== CONSENT_YES) return [consentSection];
 
@@ -410,7 +430,7 @@ export function isAnswered(question: SurveyQuestion, value: string | string[] | 
  * 進んだとき、通らなかった部の回答が残らないようにするため。
  */
 export function cleanAnswers(
-  wave: SurveyWave,
+  wave: SurveyFormKind,
   raw: unknown
 ): { ok: true; answers: SurveyAnswers } | { ok: false; error: string } {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
@@ -449,9 +469,44 @@ export function cleanAnswers(
 
   // 分岐を決める設問に答えていないと最後の部まで届かない
   const last = sections[sections.length - 1].id;
-  const complete = wave === "main" ? last === "closing" : last.startsWith("followup_") && last !== "followup_about";
+  const complete =
+    wave === "main"
+      ? last === "closing"
+      : wave === "addon"
+        ? last === "user"
+        : last.startsWith("followup_") && last !== "followup_about";
   if (!complete) return { ok: false, error: "回答が途中までしか届いていません" };
 
+  return { ok: true, answers };
+}
+
+/**
+ * あとから利用者向けの部を書き足せる回答かどうか。
+ * 予約システムの利用経験を尋ねるようになる前（12/14 より前の版）の本調査で
+ * 「ほとんど買わない」と答え、利用者向けの部にまだ答えていないもの。
+ */
+export function canTakeAddon(wave: string, version: string, answers: SurveyAnswers): boolean {
+  return (
+    wave === "main" &&
+    version < RARE_USED_SINCE &&
+    answers.q3_frequency === RARELY &&
+    answers.q10_reservations === undefined
+  );
+}
+
+/**
+ * 書き足す分の回答を確かめ、前回の回答に重ねる形に整える。
+ * 利用者向けの部の設問だけを返す（同意の回答は前回のものを残す）。
+ * 予約して受け取ったことがある、という印（n6_rare_used）も一緒に付ける。
+ */
+export function cleanAddonAnswers(raw: unknown): { ok: true; answers: SurveyAnswers } | { ok: false; error: string } {
+  const result = cleanAnswers("addon", raw);
+  if (!result.ok) return result;
+  const answers: SurveyAnswers = { n6_rare_used: RARE_USED_YES };
+  for (const question of USER.questions) {
+    const value = result.answers[question.id];
+    if (value !== undefined) answers[question.id] = value;
+  }
   return { ok: true, answers };
 }
 
