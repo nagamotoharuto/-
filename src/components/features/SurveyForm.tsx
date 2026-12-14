@@ -311,5 +311,5 @@ function subscribeNothing() {
 
 /** 次の部を決める設問で終わる部。ここは最後の部にならない。 */
 function endsWithBranch(sectionId: string): boolean {
-  return ["about", "experience", "followup_about", "rare_buyer", "rare_used"].includes(sectionId);
+  return ["about", "experience", "followup_about", "rare_buyer", "rare_used", "rare_bought"].includes(sectionId);
 }

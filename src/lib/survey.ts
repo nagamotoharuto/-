@@ -10,9 +10,13 @@
  * 2026-12-14：販売所をほとんど利用しない人にも予約システムの利用経験を尋ね、
  * 使った人には「予約システムを使った方へ」の部を出すようにした。それより前の
  * 回答では、この人たちは利用者として数えられていない。
+ *
+ * 2026-12-14.2：販売所をほとんど利用しない人でも、一度でも買ったことがあれば
+ * 「販売所での経験」の部に、予約システムを使っていなければ「使っていない方へ」の
+ * 部にも進むようにした。それより前の回答では、この人たちはどちらにも答えていない。
  */
 
-export const SURVEY_VERSION = "2026-12-14";
+export const SURVEY_VERSION = "2026-12-14.2";
 
 export const SURVEY_WAVES = ["main", "followup"] as const;
 export type SurveyWave = (typeof SURVEY_WAVES)[number];
@@ -50,6 +54,7 @@ const USED = "予約して受け取ったことがある";
 const FOLLOWUP_USED = "ある";
 const KNEW = "知っていた";
 const RARE_USED_YES = "ある";
+const RARE_BOUGHT_YES = "ある";
 
 const CONSENT_BODY =
   "この調査は、三条市立大学 工学部 技術・経営工学科 4年 長本 陽豊が、卒業研究「学内販売所における取り置き型事前予約システムの開発と評価」（指導教員：加藤 健資 客員准教授、主任：國村 太亮　教授）のために行うものです。目的は、学内販売所（University Bakery）の事前予約システムが、学生の昼食の入手にどのように役立っているかを明らかにすることです。";
@@ -293,6 +298,39 @@ const RARE_USED: SurveySection = {
   ],
 };
 
+/**
+ * ほとんど利用しない人のうち、一度でも買ったことがある人を拾う。
+ * 買ったことがあれば、品切れの経験などには答えられるため。
+ * 予約して受け取ったことがある人は買ったことがあるので、この設問は出さない。
+ */
+const RARE_BOUGHT: SurveySection = {
+  id: "rare_bought",
+  title: "販売所の利用について",
+  questions: [
+    {
+      id: "n7_rare_bought",
+      text: "これまでに、販売所で商品を買ったことがありますか",
+      type: "single",
+      options: [RARE_BOUGHT_YES, "ない"],
+      added: true,
+    },
+  ],
+};
+
+/**
+ * 第5部から来た人に見せる第2部。予約システムの利用経験（q9）は第5部のあとで
+ * すでに尋ねているので外す。題の「第2部」も外す。
+ */
+const EXPERIENCE_AFTER_RARE: SurveySection = {
+  ...EXPERIENCE,
+  id: "experience_rare",
+  title: "これまでの大学生活での販売所での経験",
+  questions: EXPERIENCE.questions.filter((q) => q.id !== "q9_used"),
+};
+
+/** 第5部から来た人に見せる第4部。設問は同じで、題の「第4部」だけ外す。 */
+const NON_USER_AFTER_RARE: SurveySection = { ...NON_USER, title: "予約システムを使っていない方へ" };
+
 /** 第5部から来た人に見せる第3部。設問は同じで、題の「第3部」だけ外す（第5部のあとに出るため）。 */
 const USER_AFTER_RARE: SurveySection = { ...USER, title: "予約システムを使った方へ" };
 
@@ -343,6 +381,7 @@ const ALL_SECTIONS: Record<SurveyWave, SurveySection[]> = {
     NON_USER,
     RARE_BUYER,
     RARE_USED,
+    RARE_BOUGHT,
     CLOSING,
   ],
   followup: [
@@ -377,12 +416,19 @@ export function visibleSections(wave: SurveyWave, answers: SurveyAnswers): Surve
     const rare = [consentSection, ABOUT, RARE_BUYER];
     const knew = answers.n5_knew_system;
     if (typeof knew !== "string") return rare;
-    if (knew !== KNEW) return [...rare, CLOSING];
-    const rareUsed = answers.n6_rare_used;
-    if (typeof rareUsed !== "string") return [...rare, RARE_USED];
-    return rareUsed === RARE_USED_YES
-      ? [...rare, RARE_USED, USER_AFTER_RARE, CLOSING]
-      : [...rare, RARE_USED, CLOSING];
+    if (knew === KNEW) {
+      rare.push(RARE_USED);
+      const rareUsed = answers.n6_rare_used;
+      if (typeof rareUsed !== "string") return rare;
+      // 予約して受け取った人は買ったことがあるので、そのまま経験の部へ進む
+      if (rareUsed === RARE_USED_YES) return [...rare, EXPERIENCE_AFTER_RARE, USER_AFTER_RARE, CLOSING];
+    }
+    rare.push(RARE_BOUGHT);
+    const bought = answers.n7_rare_bought;
+    if (typeof bought !== "string") return rare;
+    return bought === RARE_BOUGHT_YES
+      ? [...rare, EXPERIENCE_AFTER_RARE, NON_USER_AFTER_RARE, CLOSING]
+      : [...rare, CLOSING];
   }
 
   const used = answers.q9_used;
