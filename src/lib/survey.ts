@@ -23,6 +23,14 @@ export type SurveyWave = (typeof SURVEY_WAVES)[number];
 
 export const SURVEY_TEXT_MAX_LENGTH = 1000;
 
+/**
+ * 回答を送った端末に残す目印（クッキー）の名前。同じ端末からの二重回答を防ぐ。
+ * 中身は「済み」の印だけで、誰の回答かは分からない。
+ */
+export function surveyDoneCookie(wave: SurveyWave): string {
+  return `survey_done_${wave}`;
+}
+
 export type SurveyAnswers = Record<string, string | string[]>;
 
 export type SurveyQuestion = {

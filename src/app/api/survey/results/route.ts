@@ -12,7 +12,7 @@ export async function GET(request: NextRequest) {
   if (denied) return denied;
 
   try {
-    const responses = await db.surveyResponse.findMany({ orderBy: { createdAt: "asc" } });
+    const responses = await db.surveyResponse.findMany();
 
     // 本調査と、Forms で回答済みの方への追加質問は、分けずにひとつにまとめる。
     // 追加質問に答えるのは本調査（この画面）に答えていない人なので、同じ設問に
