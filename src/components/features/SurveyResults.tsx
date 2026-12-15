@@ -163,7 +163,7 @@ export default function SurveyResults() {
           更新
         </button>
         <a
-          href="/api/export?type=survey&from=2026-01-01&to=2099-12-31"
+          href="/api/export?type=survey"
           className="flex items-center gap-1.5 rounded-xl bg-[#8B1A2C] px-3 py-2 text-xs font-bold text-white hover:bg-[#A52235] transition-colors"
         >
           <Download size={13} />

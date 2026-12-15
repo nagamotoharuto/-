@@ -98,18 +98,14 @@ export async function GET(request: NextRequest) {
       }
       filename = `opinions_${from}_${to}.csv`;
     } else if (type === "survey") {
-      // 期間は回答日（JST）で絞る。回答した時刻は書き出さない。回答者が少ない
-      // 調査では、時刻から誰の回答かを推測できてしまうため。
-      const responses = await db.surveyResponse.findMany({ orderBy: { createdAt: "asc" } });
+      // 回答した日時は記録していないので、期間では絞らず、すべての回答を書き出す。
+      const responses = await db.surveyResponse.findMany({ orderBy: { id: "asc" } });
       const questions = allQuestions();
 
-      rows = [["回答日", "調査", "設問票の版", ...questions.map((q) => q.text)]];
+      rows = [["調査", "設問票の版", ...questions.map((q) => q.text)]];
       for (const r of responses) {
-        const day = toJstDateString(new Date(r.createdAt));
-        if (day < from || day > to) continue;
         const answers = (r.answers ?? {}) as Record<string, string | string[] | undefined>;
         rows.push([
-          day,
           SURVEY_WAVE_LABELS[r.wave] ?? r.wave,
           r.version,
           // 複数選択は Forms の書き出しと同じく ; 区切りにする
@@ -120,7 +116,7 @@ export async function GET(request: NextRequest) {
           }),
         ]);
       }
-      filename = `survey_${from}_${to}.csv`;
+      filename = "survey_all.csv";
     } else if (type === "walkin") {
       const sales = await db.walkInSale.findMany({
         where: { date: { gte: from, lte: to } },

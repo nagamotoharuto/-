@@ -18,20 +18,29 @@ import {
  *
  * 1画面に1つの部だけを出し、答えに応じて次の部を切り替える。名前もメールも
  * 尋ねず、送らない。同意しなかった場合は何も送らずに終わる。
+ *
+ * 回答は1台の端末につき1回まで。回答済みの端末では設問を出さない。
  */
-export default function SurveyForm({ wave }: { wave: SurveyWave }) {
+export default function SurveyForm({
+  wave,
+  alreadyDone: doneOnServer = false,
+}: {
+  wave: SurveyWave;
+  /** サーバーが見た「回答済み」の目印（クッキー） */
+  alreadyDone?: boolean;
+}) {
   const doneKey = `survey-done-${wave}`;
   const [answers, setAnswers] = useState<SurveyAnswers>({});
   const [step, setStep] = useState(0);
   const [showMissing, setShowMissing] = useState(false);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
-  const [result, setResult] = useState<"" | "sent" | "declined">("");
-  const [reopened, setReopened] = useState(false);
+  const [result, setResult] = useState<"" | "sent" | "declined" | "already">("");
   const topRef = useRef<HTMLDivElement>(null);
 
-  // 同じ端末からの二重回答を防ぐ目印。無記名なのでこれ以上の確認はしない。
-  const alreadyDone = useSyncExternalStore(
+  // 同じ端末からの二重回答を防ぐ目印。サーバー側のクッキーと、端末内の保存領域の
+  // 両方を見る。無記名なのでこれ以上の確認はしない。
+  const doneOnDevice = useSyncExternalStore(
     subscribeNothing,
     () => {
       try {
@@ -42,7 +51,7 @@ export default function SurveyForm({ wave }: { wave: SurveyWave }) {
     },
     () => false
   );
-  const finished = result || (alreadyDone && !reopened ? "already" : "");
+  const finished = result || (doneOnServer || doneOnDevice ? "already" : "");
 
   const sections = useMemo(() => visibleSections(wave, answers), [wave, answers]);
   const section = sections[Math.min(step, sections.length - 1)];
@@ -119,6 +128,11 @@ export default function SurveyForm({ wave }: { wave: SurveyWave }) {
       });
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
+        if (res.status === 409 && data.alreadyDone) {
+          setResult("already");
+          scrollTop();
+          return;
+        }
         setError(data.error ?? "送信に失敗しました。もう一度お試しください");
         return;
       }
@@ -154,23 +168,6 @@ export default function SurveyForm({ wave }: { wave: SurveyWave }) {
             ? "回答は送信されていません。ご覧いただきありがとうございました。"
             : "ご協力ありがとうございました。このページは閉じて構いません。"}
         </p>
-        {finished === "already" && (
-          <button
-            onClick={() => {
-              try {
-                window.localStorage.removeItem(doneKey);
-              } catch {
-                // 何もしない
-              }
-              setAnswers({});
-              setStep(0);
-              setReopened(true);
-            }}
-            className="mt-5 text-xs font-bold text-[#8B1A2C] underline underline-offset-4"
-          >
-            別の方が回答する
-          </button>
-        )}
       </div>
     );
   }
